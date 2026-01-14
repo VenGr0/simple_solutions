@@ -1,0 +1,31 @@
+image: python:3.11
+
+stages:
+  - test
+  - build
+
+services:
+  - name: postgres:15
+    alias: db
+  - name: redis:7
+    alias: redis
+
+variables:
+  DATABASE_URL: "postgresql+asyncpg://postgres:postgres@db:5432/deribit"
+  CELERY_BROKER_URL: "redis://redis:6379/0"
+
+before_script:
+  - pip install -r requirements.txt
+  - until pg_isready -h db -p 5432 -U postgres; do echo "waiting for db"; sleep 1; done
+  - python -c "from app.db import init_db; import asyncio; asyncio.run(init_db())"
+
+test:
+  stage: test
+  script:
+    - pytest -q
+
+build:
+  stage: build
+  script:
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" .
+    - echo "Built image"
